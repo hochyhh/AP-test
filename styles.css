@@ -7,6 +7,15 @@
 @media(max-width:350px){.app-shell{padding:0 16px}.topic strong{font-size:11px}.mini-stat svg{display:none}.intro-mark{display:none}.intro{padding-right:0}.intro .lead{margin-right:0}.segmented button{padding:7px 10px}.settings-row{gap:8px}.question-card{padding:18px 13px}.question-card h1{font-size:19px}}
 @media(max-width:600px){.answer{font-size:13px}.rule-text{font-size:12px}.feedback p{font-size:12px}.topic strong{font-size:13px}.lead{font-size:13px}}
 .intro{padding-right:0}
+.mistakes-link{display:flex;align-items:center;gap:12px;padding:16px;margin-top:12px;background:#fff;border:1px solid var(--line);border-radius:14px;text-decoration:none}
+.mistakes-link>svg{color:var(--purple);width:20px;height:20px}
+.mistakes-link>span{flex:1;min-width:0}
+.mistakes-link strong{display:block;font-size:13px;font-weight:700}
+.mistakes-link small{display:block;margin-top:4px;color:var(--muted);font-size:11px}
+.mistakes-link:hover{border-color:#a28dec;background:#f5f2ff}
+.mistakes-list{margin-top:24px}
+.mistake-count{display:block;margin-top:7px;color:var(--red);font-size:11px;font-weight:600}
+.mistakes-list .green{font-size:12px;line-height:1.8}
 .footer>span:first-child{display:inline}
 .mini-stat strong,.stat-tile strong{overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

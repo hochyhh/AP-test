@@ -25,10 +25,17 @@
   const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.book}</svg>`;
   const esc = text => String(text).replace(/[—–]/g, '-').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const shuffle = values => { const a = [...values]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  let state = { version: data.version, selected: ['server', 'admin'], size: 'all', session: null, history: [] };
+  let state = { version: data.version, selected: ['server', 'admin'], size: 'all', session: null, history: [], questionStats: {} };
   let storageAvailable = true;
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
+    if (saved?.questionStats && typeof saved.questionStats === 'object') {
+      for (const [id, stats] of Object.entries(saved.questionStats)) {
+        if (byId.has(id) && stats && Number.isSafeInteger(stats.attempts) && stats.attempts > 0 && Number.isSafeInteger(stats.errors) && stats.errors >= 0 && stats.errors <= stats.attempts) {
+          state.questionStats[id] = { attempts: stats.attempts, errors: stats.errors };
+        }
+      }
+    }
     if (saved?.version === data.version) {
       if (Array.isArray(saved.selected) && saved.selected.every(s => ['server','admin'].includes(s))) state.selected = [...new Set(saved.selected)];
       if (['all','10','20'].includes(saved.size)) state.size = saved.size;
@@ -46,6 +53,13 @@
   const sessionScore = s => ({ answered: s.items.filter(x => x.choice !== null).length, correct: s.items.filter(x => x.choice === byId.get(x.id).correct).length });
   const sourceLink = q => `<a class="source-link" href="${esc(data.sources[q.source].url)}" target="_blank" rel="noopener noreferrer">Открыть источник ${icon('external')}</a>`;
   const details = q => `<details class="rule-details"><summary>Читать пункт ${esc(q.point)} целиком</summary><p class="rule-text">${esc(q.explanation)}</p>${sourceLink(q)}</details>`;
+  const frequentErrors = () => Object.entries(state.questionStats)
+    .filter(([, stats]) => stats.errors > 0)
+    .map(([id, stats]) => ({ question: byId.get(id), ...stats }))
+    .sort((a, b) => b.errors - a.errors || b.errors / b.attempts - a.errors / a.attempts || a.question.id.localeCompare(b.question.id));
+  function mistakesLink() {
+    return `<a class="mistakes-link" href="#mistakes">${icon('book')}<span><strong>Частые ошибки</strong><small>Правил с ошибками: ${frequentErrors().length}</small></span>${icon('arrow')}</a>`;
+  }
   function go(route) { if (location.hash === '#' + route) render(); else location.hash = route; }
   function begin(ids, label) {
     const chosen = ids || questions.filter(q => state.selected.includes(q.source)).map(q => q.id);
@@ -74,6 +88,7 @@
       <div class="mini-stats"><div class="mini-stat">${icon('book')}<div><strong>${questions.length}</strong><span>вопроса в базе</span></div></div><div class="mini-stat">${icon('layers')}<div><strong>2</strong><span>раздела правил</span></div></div><div class="mini-stat">${icon('chart')}<div><strong>${sum.total ? Math.round(sum.correct / sum.total * 100) + '%' : 'Нет данных'}</strong><span>точность</span></div></div></div>
       <div class="section-heading"><h2>Разделы</h2><span>Можно выбрать оба раздела</span></div>
       <div class="topics">${['server','admin'].map(source => `<button class="topic ${state.selected.includes(source) ? 'selected' : ''}" data-source="${source}" aria-pressed="${state.selected.includes(source)}"><span class="topic-icon">${icon(source === 'server' ? 'book' : 'shield')}</span><span class="check-circle">${state.selected.includes(source) ? icon('check') : ''}</span><strong>${sourceName(source)}</strong><small>${count(source)} вопросов</small></button>`).join('')}</div>
+      ${mistakesLink()}
       <div class="settings-row"><span class="settings-label">Вопросов за тренировку</span><div class="segmented" aria-label="Количество вопросов">${['10','20','all'].map(size => `<button data-size="${size}" aria-pressed="${state.size === size}" class="${state.size === size ? 'active' : ''}">${size === 'all' ? 'Все' : size}</button>`).join('')}</div></div>
       <button class="primary start-button" data-action="start" ${targetCount === 0 ? 'disabled' : ''}>Начать тренировку <span>· ${targetCount}</span> ${icon('arrow')}</button>
       <p class="quiet-note">${icon('shuffle')} Случайный порядок вопросов и ответов</p>
@@ -124,11 +139,20 @@
     const sum = totals();
     return `<section class="animate-in"><h1>Статистика</h1><div class="stat-grid"><div class="stat-tile"><strong>${state.history.length}</strong><span>тренировок</span></div><div class="stat-tile"><strong>${sum.total}</strong><span>ответов</span></div><div class="stat-tile"><strong class="purple">${sum.total ? Math.round(sum.correct / sum.total * 100) + '%' : 'Нет данных'}</strong><span>точность</span></div></div><div class="section-heading"><h2>История тренировок</h2><span>Последние 100</span></div>${state.history.length ? state.history.map(h => `<div class="history-item"><div><strong>${esc(h.label)}</strong><small>${new Date(h.finishedAt).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})} · ${h.correct} из ${h.total} верно</small></div><span>${Math.round(h.correct / h.total * 100)}%</span></div>`).join('') : `<div class="empty">Нет завершённых тренировок</div><button class="primary start-button" data-action="home">Начать тренировку ${icon('arrow')}</button>`}<p class="quiet-note">История хранится в этом браузере на этом устройстве.</p></section>`;
   }
+  function mistakes() {
+    const entries = frequentErrors();
+    return `<section class="animate-in"><button class="text-button" data-action="home">${icon('back')} К тренировкам</button><h1>Частые ошибки</h1><p class="lead">Сначала правила с наибольшим числом ошибок. Нажмите на вопрос, чтобы прочитать правило.</p>
+      <div class="mistakes-list">${entries.map(({ question: q, attempts, errors }) => `<details class="rule-item"><summary><span class="rule-meta">${sourceName(q.source)} · пункт ${q.point}</span>${esc(q.prompt)}<span class="mistake-count">Ошибок: ${errors} из ${attempts} ответов (${Math.round(errors / attempts * 100)}%)</span></summary><p class="green">Правильный ответ: ${esc(q.answers[q.correct])}</p><p class="rule-text">${esc(q.explanation)}</p>${sourceLink(q)}</details>`).join('') || '<div class="empty">Ошибок пока нет. Правила появятся здесь после неверных ответов.</div>'}</div>
+      <p class="question-footnote">Учитываются ответы с момента добавления этой функции, включая незавершённые тренировки и повтор ошибок. Предыдущие результаты не содержат статистики по отдельным вопросам.</p>
+      <p class="question-footnote">Данные сохраняются для этого сайта в этом браузере на этом устройстве. После очистки данных сайта статистика удалится.</p>
+      ${!storageAvailable ? '<p class="storage-notice">Сохранение недоступно. Статистика доступна только до закрытия страницы.</p>' : ''}</section>`;
+  }
   function render({ scroll = true } = {}) {
     const route = location.hash.slice(1) || 'home';
-    const views = {home,quiz,result,rules,stats};
+    const views = {home,quiz,result,rules,stats,mistakes};
     main.innerHTML = (views[route] || home)();
-    document.querySelectorAll('[data-nav]').forEach(a => { const active = a.dataset.nav === (['quiz','result'].includes(route) ? 'home' : route); a.classList.toggle('active',active); if (active) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
+    if (route === 'stats') main.insertAdjacentHTML('beforeend', mistakesLink());
+    document.querySelectorAll('[data-nav]').forEach(a => { const active = a.dataset.nav === (['quiz','result','mistakes'].includes(route) ? 'home' : route); a.classList.toggle('active',active); if (active) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
     if (route === 'rules') updateRuleList();
     if (scroll) { window.scrollTo({top:0,behavior:'instant'}); main.focus({preventScroll:true}); }
   }
@@ -143,7 +167,15 @@
     if (button.dataset.answer !== undefined) {
       const s = state.session;
       if (!s || s.done || s.items[s.index].choice !== null || s.items[s.index].revealed !== true) return;
-      s.items[s.index].choice = Number(button.dataset.answer); save(); render({scroll:false});
+      const choice = Number(button.dataset.answer);
+      if (!Number.isInteger(choice) || choice < 0 || choice >= 4) return;
+      const item = s.items[s.index];
+      item.choice = choice;
+      const stats = state.questionStats[item.id] || { attempts: 0, errors: 0 };
+      stats.attempts++;
+      if (choice !== byId.get(item.id).correct) stats.errors++;
+      state.questionStats[item.id] = stats;
+      save(); render({scroll:false});
       const next = main.querySelector('[data-action="next"]'); next.focus({preventScroll:true});
       main.querySelector('.feedback').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',block:'nearest'});
       return;
